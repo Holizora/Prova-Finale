@@ -1,0 +1,457 @@
+%----------------SETUP BEAMER--------------------------%
+
+\documentclass[]{beamer}
+\usetheme{Boadilla}
+\usecolortheme{seahorse}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{caption}
+
+%------------------------------------------------------%
+
+\begin{document}
+
+%-------------TITOLO---------------------------------
+\title{Prova finale: Applicazione di modelli stocastici a sistemi epidemiologici}
+\author{Salvatore Profita}
+\institute[UNIPA]{DMI-UNIPA}
+\date{NA}
+
+\begin{frame}
+\maketitle
+\end{frame}
+
+%-------------INDICE DA AGGIORNARE-------------------------------
+
+\begin{frame}{Indice}
+\tableofcontents
+\end{frame}
+
+%-----------------INTRODUZIONE---------------------------
+
+\section{Introduzione}
+
+\subsection{Prime definizioni e modello SIR}
+\begin{frame}{Cos'è un processo stocastico?}
+Un processo stocastico è una descrizione matematica di grandezze variabili nel tempo in maniera casuale.
+
+\vspace{1cm}
+
+\begin{alertblock}{Processo stocastico}
+Dato uno spazio di probabilità $(\Omega, \mathcal{F}, P)$ e uno spazio degli stati $\mathcal{E} \subseteq \mathbb{R}^n$, definiamo processo stocastico una famiglia $\{X(t)| t \in T \subseteq \mathbb{R}^{\geq 0}  \}$ dove $X(t)$ è una variabile casuale: $X(t) : \Omega \rightarrow \mathcal{E}$ 
+\end{alertblock}
+
+\vspace{1cm}
+
+Possiamo vedere un processo stocastico come una particolare successione di variabili casuali indicizzate dall'insieme $T$.
+
+\end{frame}
+
+\begin{frame}{Catena di Markov a tempo discreto (DTMC)}
+Un particolare processo stocastico è dato dalle catene di Markov:
+\begin{alertblock}{Definizione: Catena di Markov a tempi discreti (DTMC)}
+Una catena di Markov è un particolare processo stocastico in cui:
+\begin{itemize}
+\item l'insieme $T$ è numerabile;
+\item l'insieme $\mathcal{E}$ degli stati è al più numerabile;
+\item vale la proprietà di assenza di memoria: 
+$\forall i_{0}, \dots, i_{n-1},i,j \in \mathcal{E}$ si ha
+\begin{equation*}
+P(X_{n+1} = j | X_{n} = i, X_{n-1} = i_{n-1}, \dots, X_{0} = i_{0}) = P(X_{n+1} = j | X_{n} = i) 
+\end{equation*}
+\end{itemize}
+\end{alertblock}
+
+Le DTMC permettono di prevedere il comportamento futuro di un sistema conoscendo esclusivamente il suo stato attuale, senza dover tenere traccia di tutta la sua storia passata.
+\end{frame}
+
+\begin{frame}
+\begin{block}{Notazione}
+$p_{ij} =P(X_{n+1} = j | X_{n} = i) $ 
+\end{block}
+
+\begin{block}{Osservazione}
+$\sum_{j \in \mathcal{E}} p_{ij} = 1, \quad \forall i \in \mathcal{E}$ \\
+Basti osservare che, poiché il sistema non può trovarsi in più stati contemporaneamente allora:
+\begin{equation*}
+\sum_{j \in \mathcal{E}} p_{ij} = P(\bigcup_{j\in \mathcal{E}} \{ X_{n+1} = j \} | X_{n} = i) = P(\Omega| X_{n} = i) = 1
+\end{equation*}
+\end{block}
+\end{frame}
+
+\begin{frame}
+\end{frame}
+
+%--------------RIPASSO ODE--------------------------
+\section{Formulazione problema SIR con ODE}
+
+\subsection{Descrizione del problema}
+\begin{frame}{Descrizione del sistema}
+Si vuole descrivere un sistema in cui la popolazione è divisa in tre compartimenti: 
+\begin{itemize}
+\item suscettibili;
+\item infetti;
+\item rimossi.
+\end{itemize}
+\vspace{1cm}
+
+Le assunzioni esemplificative del modello sono:
+\begin{block}{Assunzioni}
+\begin{itemize}
+\item il sistema è chiuso: non è prevista alcuna immissione esterna;
+\item la popolazione totale è costante;
+\item un suscettibile, a contatto con un infetto, può diventare un infetto, ma non il viceversa;
+\item un infetto può diventare un rimosso, ma non il viceversa.
+\end{itemize}
+\end{block}
+\end{frame}
+
+
+
+\begin{frame}{Obiettivo}
+L'obiettivo è di definire ed implementare un modello in grado di descrivere la dinamica S-I-R:
+
+\begin{itemize}
+\item il primo passo è di descrivere tale sistema mediante un modello deterministico con l'uso di ODE;
+\item cercheremo di formulare un modello DTMC basato sulle stesse reazioni elementari;
+\item infine implementeremo entrambi i modelli mediante ODE45 e algoritmo di Gillespie.
+\end{itemize}
+\end{frame}
+
+\begin{frame}
+\end{frame}
+
+\subsection{Equazioni e commento}
+\begin{frame}{Modello deterministico}
+Siano $S(t), I(t), R(t)$ le quantità (deterministiche) di suscettibili, infetti e rimossi al tempo $t \in R^{\geq 0}$ e sia $N(t) = N = S(t) + I(t) + R(t)$ la popolazione totale.
+
+\vspace{1cm}
+
+\begin{block}{Osservazione}
+Poiché $N$ è costante:
+$$N = S(t) + I(t) + R(t)$$
+allora:
+$$R(t) = N - S(t) - I(t)$$
+Quindi possiamo concentrare la nostra attenzione sulla dinamica di $S$ ed $I$.
+\end{block}
+\end{frame}
+
+\begin{frame}{Modello deterministico - Matrice stechiometrica}
+Nella dinamica che stiamo studiando possono succedere due cose:
+\begin{itemize}
+\item Un suscettibile, incontrando un infetto, diventa a sua volta infetto;
+\item Un infetto guarisce.
+\end{itemize} 
+
+\vspace{1cm}
+
+Formalizziamo la dinamica mediante le due reazioni elementari:
+$$R_{1}: S + I \rightarrow 2I$$
+$$R_{2}: I \rightarrow R$$
+
+con relativi "indici stechiometrici":
+$$v_1 = [-1,+1]$$
+$$v_2 = [0,-1]$$
+\end{frame}
+
+\begin{frame}{Modello deterministico - Matrice stechiometrica}
+Definisco delle funzioni di propensione:
+$$w_{1} = \frac{\beta}{N}  SI$$
+$$w_{2} = \gamma I$$ 
+
+con $[\beta ] = t^{-1}$, $[\gamma] = t^{-1}$
+
+($w_{i}$ non è una probabilità!)
+
+\vspace{1cm}
+
+Le $w_i$ quantificano il tasso di occorrenza delle reazioni: intuitivamente, ci dicono con quale frequenza media il sistema subisce uno dei due eventi.
+
+\end{frame}
+
+\begin{frame}{Modello deterministico - Matrice stechiometrica}
+Consideriamo allora la matrice "stechiometrica":
+$\begin{bmatrix}
+-1 & 0 \\ +1 & -1
+\end{bmatrix}$
+
+e il relativo sistema di ODE dato da:
+\begin{equation*}
+\begin{pmatrix}
+ \dot{S} \\ \dot{I}
+\end{pmatrix} =
+\begin{bmatrix}
+-1 & 0 \\ +1 & -1
+\end{bmatrix}
+\begin{pmatrix}
+w_{1} \\ w_{2}
+\end{pmatrix}
+\end{equation*}
+
+ovvero:
+\begin{equation*}
+\begin{pmatrix}
+ \dot{S} \\ \dot{I}
+\end{pmatrix} =
+\begin{pmatrix}
+-\frac{\beta}{N}  SI \\  \frac{\beta}{N} SI - \gamma I
+\end{pmatrix}
+\end{equation*}
+\end{frame}
+
+\begin{frame}
+\end{frame}
+
+%------------MODELLO STOCASTICO---------------------
+
+\section{Formulazione problema SIR con catene di Markov}
+
+\subsection{T, S, Omega, X}
+
+\begin{frame}{Modello stocastico}
+Per costruire una DTMC per il sistema desiderato dobbiamo definire:
+\begin{itemize}
+\item l'insieme $T$ degli indici;
+\item lo spazio degli stati $\mathcal{E}$;
+\item lo spazio campionario $\Omega$;
+\item le variabili aleatorie;
+\item la matrice di transizione $(p_{ij})$
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Modello stocastico}
+Siano $\mathcal{S}(t), \mathcal{I}(t), \mathcal{R}(t)$ le quantità aleatorie (rispettivamente) di: suscettibili, infetti e rimossi al tempo $t \in T$.
+
+\vspace{0.5cm} 
+
+\begin{block}{Assunzione}
+Supponiamo che l'intera popolazione $N$ presa in considerazione sia costante: $N =\mathcal{S}(t) + \mathcal{I}(t) + \mathcal{R}(t), \ \forall t \in T$, allora:
+$$\mathcal{R}(t) = N -\mathcal{S}(t) - \mathcal{I}(t) $$
+
+da cui possiamo concentrare la nostra attenzione sulla dinamica del vettore $X(t) = (\mathcal{S}(t), \mathcal{I}(t))$
+\end{block}
+\end{frame}
+
+\begin{frame}{Definizione della DTMC}
+\begin{block}{Definizione di T}
+Sia $\Delta t$ un intervallo di tempo sufficientemente piccolo affinché il sistema possa essere soggetto al più ad un cambio di stato individuato dalle reazioni $R_{1}, R_{2}$. Allora:
+\begin{equation*}
+ T = \{0, \Delta t, 2 \Delta t, \dots \} \sim \mathbb{N}
+ \end{equation*}
+\end{block}
+
+\begin{block}{Definizione di $\mathcal{E}$}
+Lo spazio degli stati è dato da: 
+\begin{equation*}
+\mathcal{E} = \{ (s,i) \in \mathbb{N}^2 | s+i \leq N \}
+\end{equation*}
+ovvero i possibili stati del sistema sono individuati dal numero di suscettibili e di infetti.
+\end{block}
+\end{frame}
+
+
+\begin{frame}
+
+
+\begin{block}{Definizione $\Omega$}
+Definiamo lo spazio campionario come:
+\begin{equation*}
+ \Omega = \{  \{(s_k,i_k)\}_{k\in \mathbb{N}} \mid (s_k,i_k) \in \mathcal{E}, \ \forall k \in \mathbb{N} \}
+\end{equation*}
+ovvero come tutte le possibili successioni di stati che il sistema può assumere.
+\end{block}
+
+\begin{block}{Definizione di X(t)}
+$X(t) = (\mathcal{S}(t), \mathcal{I}(t))$ è il vettore aleatorio:
+$$X(t) : \Omega \rightarrow \mathcal{E}$$
+tale che:
+$$X(n\Delta t)(\omega) = X(n \Delta t)(\{(s_k, i_k)\}_{k\in \mathbb{N}}) = (s_n, i_n),\ \forall n \in \mathbb{N}, \ \omega \in \Omega$$
+
+\end{block}
+
+
+
+
+
+\end{frame}
+
+\begin{frame}
+\begin{block}{DTMC}
+Un sistema così definito costituisce una DTMC, a meno della funzione di probabilità, con: 
+\begin{itemize}
+\item $T = \{0, \Delta t, 2 \Delta t, \dots \} \sim \mathbb{N}$;
+\item $\mathcal{E} = \{(s,i) \in \mathbb{N}^2 \mid s+i \leq N \}$;
+\item $ \Omega = \{  \{(s_k,i_k)\}_{k\in \mathbb{N}} \mid (s_k,i_k) \in \mathcal{E}, \ \forall k \in \mathbb{N} \}$;
+\item $X(t) = (\mathcal{S}(t), \mathcal{I}(t))$ con: $X(n\Delta t)(\omega) = X(n \Delta t)(\{(s_k, i_k)\}_{k\in \mathbb{N}}) = (s_n, i_n),\ \forall n \in \mathbb{N}, \ \omega \in \Omega$
+\end{itemize}
+\end{block}
+\end{frame}
+
+\begin{frame}{Costruzione della matrice di transizione}
+Rimane soltanto da costruire una legge che permetta di definire $p_{(s,i),(s+k,i+j)} = P(X_{n+1} = (s+k,i+j) \mid X_{n} = (s,i)), \forall k,j \in \mathbb{Z}$. 
+
+\vspace{0.5cm}
+
+Per costruire tale matrice osserviamo che:
+\begin{block}{Costruzione matrice}
+\begin{itemize}
+\item le reazioni $R_{1}, R_{2}$ individuano i cambi "elementari" di stato del sistema;
+\item per costruzione, dopo ogni lasso di tempo $\Delta t$ può avvenire al più una reazione;
+\item le funzioni di propensione $w_{1}, w_{2}$ rappresentano i tassi (velocità) rispetto ai quali avvengono le due reazioni (nel continuo).
+\end{itemize}
+\end{block}
+\end{frame}
+
+
+\begin{frame}
+\begin{alertblock}{Assunzione}
+Scegliendo un $\Delta t$ sufficientemente piccolo, è ragionevole pensare che le probabilità di transizione siano individuate da:
+$$p_{(s,i),(s-1,i+1)} = w_{1} \Delta t$$
+$$p_{(s,i),(s,i-1)} = w_{2} \Delta t$$
+con $w_{i}$ funzioni del corrente stato del sistema
+\end{alertblock}
+\end{frame}
+
+\begin{frame}
+Definisco allora: \vspace{1cm}
+\[
+p_{(s,i),(s+k,i+j)} =
+\begin{cases}
+\frac{\beta}{N} si \Delta t & \iff (k,j)=(-1,1) \\
+\gamma i \Delta t & \iff (k,j) = (0,-1) \\
+1 - \left(\frac{\beta}{N} si \Delta t + \gamma i \Delta t\right) & \iff (k,j) = (0,0) \\
+0 & \text{altrimenti}
+\end{cases}
+\]
+
+\begin{block}{Osservazione}
+Cambi di stato relativi a vettori $(k,j) \notin \{(-1,1), (0,-1), (0,0)\}$ non sono contemplati dal modello: viene associata probabilità $0$.
+\end{block}
+
+
+\end{frame}
+
+
+\begin{frame}
+\end{frame}
+
+%------------------ALGORITMO ---------------------
+
+\section{Implementazione: L'Algoritmo di Gillespie}
+
+\subsection{Limiti del modello discreto}
+
+\begin{frame}{Implementazione numerica}
+\begin{alertblock}{Il limite della simulazione diretta}
+In linea teorica, potremmo implementare un codice che simuli la DTMC usando un $\Delta t$ piccolissimo. Tuttavia, questo richiederebbe uno sforzo computazionale enorme.
+\end{alertblock}
+
+\vspace{0.5cm}
+
+
+Se $\Delta t$ è estremamente piccolo, la probabilità che il sistema rimanga immutato ($(k,j) = (0,0)$) è prossimo a 1. 
+Il calcolatore passerebbe la stragrande maggioranza dei cicli a simulare istanti di tempo in cui non accade nulla.
+\end{frame}
+
+\subsection{L'algoritmo di Gillespie (SSA)}
+
+\begin{frame}{L'idea di Gillespie}
+L'algoritmo di Gillespie risolve questo problema cambiando prospettiva: abbandona il $\Delta t$ fisso e considera il tempo tra un evento e l'altro come una variabile aleatoria continua.
+
+\vspace{0.5cm}
+Definiamo il livello di eccitazione totale del sistema (la propensione totale) allo stato $(s,i)$ come la somma delle singole funzioni di propensione:
+
+$$W(s,i) = w_1(s,i) + w_2(i) = \frac{\beta}{N}si + \gamma i$$
+
+L'algoritmo si basa sull'idea che un sistema altamente "eccitato" non possa rimanere immutato per troppo tempo.
+\end{frame}
+
+\begin{frame}{Le due domande fondamentali}
+Ad ogni passo, l'algoritmo deve rispondere a due domande indipendenti:
+
+\vspace{0.5cm}
+
+\begin{enumerate}
+\item \textbf{Quando avverrà la prossima reazione?} \\
+Il tempo di attesa $\tau$ per il prossimo evento segue una distribuzione esponenziale dipendente dal livello di eccitazione $W$:
+$$ \tau \sim \text{Exp}(W) $$
+Ovvero, l'intervallo di tempo generato è: $\tau = -\frac{\ln(u_1)}{W}$, con $u_1 \sim U(0,1)$.
+
+\vspace{0.5cm}
+
+\item \textbf{Quale reazione avverrà?} \\
+La probabilità che avvenga una specifica reazione è proporzionale al suo "peso" sul totale:
+$$ P(R_{i}) = \frac{w_i}{W}, \ i \in \{1,2\} $$
+\end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Struttura dell'algoritmo: Pseudocodice}
+
+\begin{algorithm}[H]
+\caption*{Algoritmo di Gillespie (Metodo Diretto per SIR)}
+\begin{algorithmic}[1] 
+\State Inizializza il tempo $t = 0$ e lo stato iniziale $(s, i)$
+\While{$t < t_{max} \wedge s+i \neq 0$}
+    \State Calcola le propensioni $w_1 = \frac{\beta}{N}si$ \ e \ $w_2 = \gamma i$
+    \State Calcola la propensione totale $W = w_1 + w_2$
+    \State Estrai due numeri casuali $u_1, u_2 \sim \text{Uniforme}(0,1)$
+    \State Calcola l'incremento di tempo: $\tau = -\frac{\ln(u_1)}{W}$
+    \State Aggiorna il tempo di simulazione: $t = t + \tau$
+    \If{$u_2 \leq \frac{w_1}{W}$}
+        \State \textit{Reazione 1 (Infezione):} $(s, i) = (s-1, i+1)$
+    \Else
+        \State \textit{Reazione 2 (Guarigione):} $(s, i) = (s, i-1)$
+    \EndIf
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\end{frame}
+
+\begin{frame}
+Ecco alcune simulazioni con i seguenti parametri:
+\begin{itemize}
+\item $N=50,100,500$;
+\item $\beta = 1$;
+\item $\gamma = 0.1$;
+\item $I_{0} = 1$ (numero di infetti iniziale);
+\item $S_{0} = N-I_{0}$ (numero suscettibili iniziale);
+\item $t_{max} = 60$.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Risultati della simulazione N = 50}
+    \begin{figure}[htbp]
+        \centering
+        \includegraphics[height=0.75\textheight]{N50.pdf}
+    \end{figure}
+\end{frame}
+
+
+\begin{frame}{Risultati della simulazione N = 100}
+    \begin{figure}[htbp]
+        \centering
+        \includegraphics[height=0.75\textheight]{N100.pdf}
+    \end{figure}
+\end{frame}
+
+\begin{frame}{Risultati della simulazione N = 500}
+    \begin{figure}[htbp]
+        \centering
+        \includegraphics[height=0.75\textheight]{N500.pdf}
+    \end{figure}
+\end{frame}
+
+
+
+
+
+
+
+\end{document}
